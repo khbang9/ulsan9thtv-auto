@@ -35,6 +35,10 @@ class SourceError(Exception):
     """The source did not establish a fact needed for publication."""
 
 
+class WatchMetadataUnavailable(SourceError):
+    """The watch response lacks readable metadata; use independent channel evidence."""
+
+
 class CaptionSession(requests.Session):
     def request(self, *args, **kwargs):
         kwargs.setdefault("timeout", TIMEOUT)
@@ -168,9 +172,17 @@ def watch_record(video, now, live_tab):
         if missing:
             raise SourceError("UnverifiedApiVideo")
         return ended.get(video)
-    p = assigned_json(html, "ytInitialPlayerResponse")
+    try:
+        p = assigned_json(html, "ytInitialPlayerResponse")
+    except (SourceError, ValueError) as error:
+        raise WatchMetadataUnavailable("MissingWatchPlayer") from error
     details = p.get("videoDetails", {})
     fmt = p.get("microformat", {}).get("playerMicroformatRenderer", {})
+    if not details.get("videoId") or not details.get("channelId"):
+        reason = str(p.get("playabilityStatus", {}).get("reason", "")).lower()
+        if "private" in reason or "removed" in reason or "비공개" in reason:
+            raise SourceError("VideoNotPubliclyPlayable")
+        raise WatchMetadataUnavailable("MissingWatchIdentity")
     if details.get("videoId") != video or details.get("channelId") != CHANNEL:
         raise SourceError("UnverifiedWatchIdentity")
     live = fmt.get("liveBroadcastDetails", {})
@@ -182,7 +194,7 @@ def watch_record(video, now, live_tab):
             return None
         if not live_tab and playable == "OK" and not live and not details.get("isLiveContent"):
             return None  # An ordinary upload in the channel's mixed Atom feed.
-        raise SourceError("UnconfirmedBroadcastEnd")
+        raise WatchMetadataUnavailable("UnconfirmedBroadcastEnd")
     if playable != "OK":
         raise SourceError("VideoNotPubliclyPlayable")
     return broadcast_record(video, details.get("title"), live["startTimestamp"], live["endTimestamp"],
@@ -303,7 +315,7 @@ def update(file):
     changed = set()
     discovered = []
     def note(where, error):
-        reason = type(error).__name__ if isinstance(error, Exception) else error
+        reason = str(error) if isinstance(error, SourceError) else type(error).__name__ if isinstance(error, Exception) else error
         print(json.dumps({"source": where, "reason": reason}), flush=True)
         issues.append(where)
 
@@ -353,8 +365,8 @@ def update(file):
         try:
             try:
                 record = api_records[video] if api_records is not None else watch_record(video, now, from_live_tab)
-            except HTTPError as error:
-                if error.code not in (403, 429) or video not in cards:
+            except (HTTPError, WatchMetadataUnavailable) as error:
+                if video not in cards or (isinstance(error, HTTPError) and error.code not in (403, 429)):
                     raise
                 if feed_entries is None:
                     feed_entries = {}
