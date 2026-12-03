@@ -1,0 +1,4 @@
+/api/archive
+  Cache-Control: public, max-age=0, must-revalidate
+  Netlify-CDN-Cache-Control: public, max-age=60
+  Content-Type: application/json; charset=UTF-8

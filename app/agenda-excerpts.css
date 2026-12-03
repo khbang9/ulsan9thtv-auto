@@ -1,0 +1,7 @@
+.agenda-excerpts { margin: .8rem 0; }
+.agenda-excerpts figure { margin: .7rem 0; padding: .1rem 0 .15rem .85rem; border-inline-start: 2px solid #a3b9ae; }
+.agenda-excerpts figcaption { margin: 0 0 .22rem; }
+.agenda-excerpts figcaption button { color: #35604f; padding: .16rem 0; font-size: .82rem; font-weight: 650; line-height: 1.5; }
+.agenda-excerpts figcaption button:hover { text-decoration: underline; text-underline-offset: .18em; }
+.agenda-excerpts time { font-variant-numeric: tabular-nums; }
+.agenda-excerpts blockquote { margin: 0; color: #364a40; font-size: .97em; line-height: 1.75; word-break: keep-all; overflow-wrap: anywhere; }
