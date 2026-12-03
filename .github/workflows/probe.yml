@@ -1,0 +1,36 @@
+name: Check public caption access
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --disable-pip-version-check youtube-transcript-api==1.2.4
+      - name: Test channel and three previously verified Korean caption tracks
+        shell: python
+        run: |
+          import requests
+          from youtube_transcript_api import YouTubeTranscriptApi
+          from urllib.parse import urlparse
+          channel = "UCwFcwmKmiwj69Btk0hvZF0g"
+          urls = [f"https://www.youtube.com/channel/{channel}/streams",
+                  f"https://www.youtube.com/feeds/videos.xml?channel_id={channel}",
+                  "https://www.youtube.com/watch?v=dB7p0qVtnBw"]
+          for url in urls:
+              try:
+                  page = requests.get(url, timeout=12)
+                  print(urlparse(url).path, page.status_code,
+                        {tag: tag in page.text for tag in ["ytInitialData", "videoId", "actualEndTime", "endTimestamp", "<entry>"]})
+              except requests.RequestException as error:
+                  print(urlparse(url).path, type(error).__name__)
+          for video in ["dB7p0qVtnBw", "rt3iNuwaD9c", "FKBUHf_U0wM"]:
+              try:
+                  track = YouTubeTranscriptApi().fetch(video, languages=["ko"])
+                  print(video, track.language_code, "caption segments", len(track))
+              except Exception as error:
+                  print(video, "unavailable", type(error).__name__)

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+outputs/
+.env*
+__pycache__/
+*.pyc
+public/archive-seed.json
+.netlify/
