@@ -1,9 +1,19 @@
-name: Check public caption access
-on: workflow_dispatch
+name: Check archive connections
+on:
+  workflow_dispatch:
+    inputs:
+      check:
+        description: Connection to check
+        type: choice
+        options:
+          - captions
+          - openai
+        default: captions
 permissions:
   contents: read
 jobs:
   probe:
+    if: inputs.check != 'openai'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -37,3 +47,39 @@ jobs:
                   print(video, "unavailable", type(error).__name__)
       - name: Verify a completed broadcast can be listed without changing live data
         run: python scripts/replay.py
+  openai:
+    if: inputs.check == 'openai'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Summarize a short archived excerpt without publishing
+        shell: python
+        env:
+          SUMMARY_PROVIDER: ${{ vars.SUMMARY_PROVIDER }}
+          SUMMARY_MODEL: ${{ vars.SUMMARY_MODEL }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          import json
+          import os
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, 'scripts')
+          from enrich import enrich
+
+          if not os.getenv('OPENAI_API_KEY'):
+              sys.exit('Register the repository secret OPENAI_API_KEY first.')
+          if os.getenv('SUMMARY_PROVIDER') != 'openai' or not os.getenv('SUMMARY_MODEL'):
+              sys.exit('Configure SUMMARY_PROVIDER=openai and SUMMARY_MODEL first.')
+          archive = json.loads(Path('data/archive.json').read_text(encoding='utf-8'))
+          row = next(r for r in archive['broadcasts'] if r['segments'])
+          sample = {'title': row['title'], 'segments': row['segments'][:40]}
+          result = enrich(sample)
+          if result['summaryMethod'] != 'ai' or not result['agendas']:
+              sys.exit('OpenAI did not return a validated summary with source timestamps.')
+          print(f"Verified {os.environ['SUMMARY_MODEL']} on {len(sample['segments'])} cues of {row['videoId']}.")
